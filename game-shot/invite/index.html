@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Play me at darts on Game Shot</title>
+<meta property="og:title" content="Play me at darts">
+<meta property="og:description" content="Your house against mine. Get Game Shot and add me.">
+<style>
+  body{margin:0;background:#0B1210;color:#F4EBD9;font:17px/1.5 system-ui,sans-serif;display:grid;min-height:100vh;place-items:center}
+  main{width:min(100% - 40px,400px);padding:32px 0;text-align:center}
+  img{width:200px;height:auto}
+  h1{overflow-wrap:anywhere;font-size:32px;line-height:1.15;margin:20px 0 8px;text-wrap:balance}
+  p{color:#9DB0A8;margin:0 0 22px}
+  a,button{display:block;width:100%;box-sizing:border-box;padding:16px;border-radius:14px;font:700 17px system-ui,sans-serif;text-decoration:none;color:#F4EBD9;background:#1B2824;border:0;margin:10px 0;cursor:pointer}
+  a.main{background:#C42D33}
+  a:focus-visible,button:focus-visible{outline:3px solid #F2C14E;outline-offset:3px}
+  #code{font:700 28px ui-monospace,monospace;letter-spacing:.12em;color:#F2C14E;user-select:all;margin:26px 0 0}
+  [hidden]{display:none}
+</style>
+</head>
+<body>
+<main>
+  <img src="logo.png" alt="Game Shot">
+  <h1 data-t="title"></h1>
+  <p data-t="body"></p>
+  <a id="ios" href="https://apps.apple.com/app/id6822336132" data-t="ios"></a>
+  <a id="android" href="https://play.google.com/store/apps/details?id=com.themediawork.gameshot" data-t="android"></a>
+  <div id="withcode" hidden>
+    <a id="open" class="main" data-t="open"></a>
+    <div id="code"></div>
+    <button id="copy" data-t="copy"></button>
+    <p data-t="later"></p>
+  </div>
+</main>
+<script>
+  const T = {
+    en: { named: '{name} has challenged you to darts', title: 'You’ve been challenged at darts', body: 'You throw at your board, they throw at theirs. The scores show on both phones.', ios: 'Get it for iPhone', android: 'Get it for Android', open: 'I have the app: add my friend', copy: 'Copy the code', copied: 'Copied', later: 'Just installed it? Come back to this page and tap the red button, or type the code in the app.' },
+    de: { named: '{name} fordert dich zum Darts heraus', title: 'Du wurdest zum Darts herausgefordert', body: 'Du wirfst an deinem Board, dein Gegner an seinem. Die Punkte stehen auf beiden Handys.', ios: 'Für iPhone laden', android: 'Für Android laden', open: 'App ist da: Freund hinzufügen', copy: 'Code kopieren', copied: 'Kopiert', later: 'Gerade installiert? Komm auf diese Seite zurück und tippe auf den roten Knopf, oder gib den Code in der App ein.' },
+    fr: { named: '{name} te défie aux fléchettes', title: 'On te défie aux fléchettes', body: 'Tu joues sur ta cible, ton adversaire sur la sienne. Les scores s’affichent sur les deux téléphones.', ios: 'Télécharger pour iPhone', android: 'Télécharger pour Android', open: 'J’ai l’appli : ajouter mon ami', copy: 'Copier le code', copied: 'Copié', later: 'Tu viens de l’installer ? Reviens sur cette page et touche le bouton rouge, ou tape le code dans l’appli.' },
+    nl: { named: '{name} daagt je uit voor darts', title: 'Je bent uitgedaagd voor darts', body: 'Jij gooit op je eigen bord, je tegenstander op het zijne. De scores staan op beide telefoons.', ios: 'Download voor iPhone', android: 'Download voor Android', open: 'Ik heb de app: vriend toevoegen', copy: 'Code kopiëren', copied: 'Gekopieerd', later: 'Net geïnstalleerd? Kom terug naar deze pagina en tik op de rode knop, of typ de code in de app.' },
+    hu: { named: '{name} kihívott dartsra', title: 'Kihívtak dartsra', body: 'Te a saját tábládra dobsz, az ellenfeled az övére. A pontok mindkét telefonon látszanak.', ios: 'Letöltés iPhone-ra', android: 'Letöltés Androidra', open: 'Megvan az app: barát hozzáadása', copy: 'Kód másolása', copied: 'Másolva', later: 'Most telepítetted? Gyere vissza erre az oldalra, és koppints a piros gombra, vagy írd be a kódot az appban.' },
+  };
+  const lang = (navigator.languages || [navigator.language]).map((l) => l.slice(0, 2)).find((l) => T[l]) || 'en';
+  document.documentElement.lang = lang;
+  for (const el of document.querySelectorAll('[data-t]')) el.textContent = T[lang][el.dataset.t];
+  const [, rawCode, rawName] = /^#([2-9A-HJ-NP-Z]{10})(?:\/(.*))?$/i.exec(location.hash) || [];
+  const code = rawCode?.toUpperCase();
+  let name = '';
+  try { name = decodeURIComponent(rawName || '').trim(); } catch {}
+  // Anyone can edit a link, so only something that looks like a player's name is shown, and only as text.
+  if (/^[\p{L}\p{M}\p{N}\p{Extended_Pictographic}\u200d\ufe0f .'’&_-]{1,36}$/u.test(name) && [...name].length <= 18) {
+    document.querySelector('h1').textContent = T[lang].named.replace('{name}', () => name);
+  }
+  if (code) {
+    document.getElementById('withcode').hidden = false;
+    document.getElementById('code').textContent = code;
+    document.getElementById('open').href = 'gameshot://invite?code=' + code;
+    const copy = document.getElementById('copy');
+    copy.onclick = () => navigator.clipboard.writeText(code).then(() => (copy.textContent = T[lang].copied));
+  }
+  const ua = navigator.userAgent;
+  if (/android/i.test(ua)) document.getElementById('ios').hidden = true;
+  if (/iphone|ipad/i.test(ua)) document.getElementById('android').hidden = true;
+</script>
+</body>
+</html>
