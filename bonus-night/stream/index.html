@@ -1,0 +1,165 @@
+<!doctype html>
+<!-- Bonus Night streamer screen. Add to OBS as a browser source: .../stream/#CODE  (try .../stream/#demo)
+     Read only. Shows names, games and X's, never money. Host it as a plain static page. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Bonus Night streamer screen</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@600;800&display=swap" rel="stylesheet">
+<style>
+  *{box-sizing:border-box;margin:0}
+  html,body{background:transparent;height:100%;overflow:hidden;font-family:Poppins,system-ui,sans-serif;color:#fff}
+  #app{width:min(100vw,460px);margin:0 auto;padding:10px;display:flex;flex-direction:column;gap:10px;opacity:0;transition:opacity .4s}
+  #app.on{opacity:1}
+  .card{background:rgba(10,14,36,.9);border:2px solid rgba(167,139,250,.35);border-radius:22px;padding:12px 14px}
+  .now{border-color:#FF2BD6;box-shadow:0 0 26px rgba(255,43,214,.35)}
+  .cap{font-size:13px;font-weight:800;letter-spacing:1.4px;text-transform:uppercase;color:#C9B8FF}
+  .big{font-size:25px;font-weight:800;line-height:1.2;overflow-wrap:anywhere}
+  .gold{color:#FFC83D}
+  .row{display:flex;align-items:center;gap:10px;padding:7px 0;font-weight:600;font-size:19px}
+  .row+.row{border-top:1px solid rgba(255,255,255,.08)}
+  .row .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .row .x{font-weight:800}
+  .dot{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:15px;color:#0A0E24;flex:none}
+  .chat{border-color:#B04DFF;box-shadow:0 0 26px rgba(176,77,255,.45)}
+  .bar{position:relative;display:flex;align-items:center;gap:10px;margin-top:8px;padding:8px 12px;border-radius:14px;background:rgba(255,255,255,.08);overflow:hidden;font-size:19px;font-weight:600}
+  .bar i{position:absolute;inset:0 auto 0 0;background:linear-gradient(90deg,#6D28FF,#B04DFF);transition:width .6s}
+  .bar.win{outline:3px solid #FFC83D}
+  .bar b,.bar span{position:relative}.bar b{width:28px;height:28px;border-radius:9px;background:#fff;color:#0A0E24;display:grid;place-items:center;font-weight:800;flex:none}
+  .bar .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .arena{text-align:center}.emo{font-size:76px;line-height:1.15}
+  .hp{position:relative;height:34px;border-radius:17px;background:rgba(255,255,255,.14);overflow:hidden;margin:8px 0;display:grid;place-items:center}
+  .hp i{position:absolute;inset:0 auto 0 0;background:#E11D48;transition:width .8s}.hp b{position:relative;font-size:18px}
+  .rope{overflow:visible}.rope u{position:absolute;text-decoration:none;font-size:28px;transform:translateX(-50%);transition:left .8s cubic-bezier(.2,1.6,.4,1)}
+  .dial{font-size:18px;font-weight:600;padding:5px 0;color:#C9B8FF}.dial.ok{color:#FFC83D}
+  .stats{display:flex;gap:8px;margin:8px 0 4px}.stats div{flex:1;background:rgba(255,255,255,.07);border-radius:14px;padding:6px 4px;text-align:center}
+  .stats b{display:block;font-size:23px;line-height:1.25}
+  .list{max-height:330px;overflow:hidden;position:relative}
+  #brand{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 14px}
+  #brand b{font-size:19px;background:linear-gradient(90deg,#FFC83D,#FF2BD6);-webkit-background-clip:text;background-clip:text;color:transparent}
+  #brand span{font-size:12px;color:#D9CFFF;text-align:right;line-height:1.35}
+  #wheel{display:none;position:relative}
+  #wheel.on{display:block}
+  #wheel canvas{width:100%;display:block}
+  #result{position:absolute;left:0;right:0;bottom:8px;text-align:center;opacity:0;transform:scale(.7);transition:.35s cubic-bezier(.2,1.6,.4,1)}
+  #result.on{opacity:1;transform:none}
+  #result span{display:inline-block;background:#0A0E24;border:3px solid #FFC83D;border-radius:18px;padding:8px 18px;font-size:25px;font-weight:800;max-width:94%}
+  #msg{font-size:16px;line-height:1.45}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="wheel"><canvas width="880" height="560"></canvas><div id="result"><span></span></div></div>
+  <div id="panel"></div>
+  <div id="brand" class="card"><b>BONUS NIGHT</b><span id="tag"></span></div>
+</div>
+<script type="module">
+const $=s=>document.querySelector(s);
+// everything from the phone is text: build nodes, never HTML, so a player name can't inject anything
+const el=(tag,cls,...kids)=>{const n=document.createElement(tag);if(cls)n.className=cls;for(const k of kids)n.append(k instanceof Node?k:String(k??''));return n};
+let W={};const t=(k,...a)=>(W[k]??k).replace(/\{(\d)\}/g,(_,i)=>a[i]??'');
+const X=x=>x==null?'–':x<.05?'<1x':(x>=100?Math.round(x):Math.round(x*10)/10).toLocaleString()+'x';
+
+function tagline(){const e=$('#tag');e.replaceChildren(t('Free party app for slot nights'),el('br'),'18+ · '+t('Play responsibly'))}
+
+let again;
+function render(s){
+  clearTimeout(again);if(s.chat?.closesAt>Date.now())again=setTimeout(()=>render(s),s.chat.closesAt-Date.now()+50);
+  W=s.words||{};tagline();
+  const out=[];const h=s.hunt,n=s.night;
+  if(h){
+    const c=el('div','card now');c.append(el('div','cap',t('Bonus hunt')));
+    if(h.arena)c.append(arena(h.arena));
+    if(h.next)c.append(el('div','cap gold',t('Next')),el('div','big',h.next));
+    const st=el('div','stats');
+    for(const [k,v] of [['Opened',h.opened+'/'+h.total],['Average',X(h.avg)],['Best',X(h.best)]])st.append(el('div','',el('b',k==='Best'?'gold':'',v),el('span','cap',t(k))));
+    c.append(st);
+    // keep the bonus being opened in view on long hunts
+    const at=Math.max(0,Math.min(h.items.findIndex(i=>i.x==null)-3,h.items.length-8));
+    const l=el('div','list');h.items.slice(at,at+8).forEach((i,k)=>l.append(el('div','row',el('span','cap',at+k+1),el('span','n',i.n+(i.who?' · '+i.who:'')),el('span','x'+(i.x>=100?' gold':''),i.x==null?'':X(i.x)))));
+    c.append(l);out.push(c);
+  }else if(n){
+    if(n.up){const c=el('div','card now');c.append(el('div','cap',t('Round {0}',n.round)+(n.paused?' · '+t('Paused'):'')),el('div','big',n.up+' '+t('is up')));if(n.game)c.append(el('div','big gold',n.game.n));out.push(c)}
+    if(n.board?.length){const c=el('div','card');n.board.slice(0,8).forEach((p,i)=>{const d=el('span','dot',i+1);d.style.background=/^#[0-9a-f]{6}$/i.test(p.color)?p.color:'#A78BFA';c.append(el('div','row',d,el('span','n',p.name),el('span','x'+(i===0&&p.x!=null?' gold':''),X(p.x))))});out.push(c)}
+    if(n.last)out.push(el('div','card',el('div','cap',t('Last result')),el('div','row',el('span','n',n.last.who+' · '+n.last.n),el('span','x gold',(n.last.bonus?t('BONUS')+' ':'')+X(n.last.x)))));
+  }
+  if(s.chat)out.unshift(chatCard(s.chat));
+  if(s.callers?.length){const c=el('div','card');c.append(el('div','cap',t('Best callers')));s.callers.slice(0,3).forEach((p,i)=>c.append(el('div','row',el('span','cap',i+1),el('span','n',p.name),el('span','x gold',p.points))));out.push(c)}
+  $('#panel').replaceChildren(...out);$('#panel').style.cssText='display:flex;flex-direction:column;gap:10px';
+  if(s.spin&&s.spin.id!==lastSpin){const fresh=lastSpin!==undefined||Date.now()-s.spin.at<15000;lastSpin=s.spin.id;if(fresh)spin(s.spin)}else if(lastSpin===undefined)lastSpin=null;
+}
+
+function arena(a){
+  const d=el('div','arena');d.append(el('div','emo',a.emoji),el('div','big',a.name));
+  if(a.kind==='boss'){const b=el('div','hp'),f=el('i');f.style.width=(100*a.hp/(a.max||1))+'%';b.append(f,el('b','',a.hp+' / '+a.max));d.append(b)}
+  if(a.kind==='safe')for(const x of a.dials)d.append(el('div','dial'+(x.ok?' ok':''),(x.ok?'✓ ':'• ')+x.l));
+  if(a.kind==='tug'){const r=el('div','hp rope'),k=el('u','','🚩');k.style.left=(50+a.pos*42)+'%';r.append(k);d.append(el('div','cap',a.a+' v '+a.b),r)}
+  if(a.kind==='hilo')d.append(el('div','big gold',X(a.beat)));
+  return d;
+}
+
+function chatCard(c){
+  const all=c.options.reduce((a,o)=>a+o.n,0),open=c.open&&(!c.closesAt||Date.now()<c.closesAt),done=c.result!=null;
+  const d=el('div','card chat');
+  d.append(el('div','big',c.kind==='stitch'?t('Chat, stitch up {0}!',c.who):t('Chat, call it!')));
+  d.append(el('div','cap',done?t('Chat got it right: {0}%',all?Math.round(100*c.options[c.result].n/all):0):!open?t('Voting closed'):c.kind==='stitch'?t('Type a number to plant a game on the wheel'):c.kind==='call'?t('Will {0} land a bonus?',c.who):t('What will it pay?')));
+  c.options.forEach((o,i)=>{const pc=all?Math.round(100*o.n/all):0,bar=el('div','bar'+(done&&i===c.result?' win':'')),f=el('i');f.style.width=pc+'%';bar.append(f,el('b','',i+1),el('span','n',o.l),el('span','x',pc+'%'));d.append(bar)});
+  return d;
+}
+
+/* wheel: same colours and the same landing game as the phone */
+const COL=['#FF2BD6','#6D28FF','#00B8E6','#FF8A00','#00A86B','#E11D48','#4338FF','#C99700'];
+let lastSpin,raf,hide;
+function draw(labels,rot,lit){
+  const cv=$('#wheel canvas'),g=cv.getContext('2d'),R=660,cx=440,cy=60+R,n=labels.length,a=2*Math.PI/n;
+  g.clearRect(0,0,880,560);g.save();g.beginPath();g.arc(cx,cy,R+22,0,7);g.fillStyle='#FFC83D';g.fill();g.beginPath();g.arc(cx,cy,R,0,7);g.fillStyle='#0A0E24';g.fill();
+  for(let i=0;i<n;i++){
+    const m=rot+i*a-Math.PI/2;g.beginPath();g.moveTo(cx,cy);g.arc(cx,cy,R,m-a/2,m+a/2);g.closePath();
+    g.fillStyle=COL[n%COL.length===1&&i===n-1?3:i%COL.length];g.globalAlpha=lit==null||lit===i?1:.35;g.fill();g.globalAlpha=1;g.strokeStyle='#0A0E24';g.lineWidth=4;g.stroke();
+    g.beginPath();g.arc(cx+Math.cos(m-a/2)*(R+11),cy+Math.sin(m-a/2)*(R+11),8,0,7);g.fillStyle='#fff';g.fill();
+    g.save();g.translate(cx+Math.cos(m)*(R-46),cy+Math.sin(m)*(R-46));g.rotate(m+Math.PI/2);
+    g.fillStyle='#fff';g.textAlign='center';g.shadowColor='rgba(0,0,0,.6)';g.shadowBlur=6;
+    const max=2*(R-60)*Math.sin(Math.min(a,1.2)/2)-24,words=labels[i].split(' ');let size=40,lines;
+    do{g.font=`800 ${size}px Poppins,sans-serif`;lines=[];let c='';for(const w of words){const q=c?c+' '+w:w;if(g.measureText(q).width>max&&c){lines.push(c);c=w}else c=q}lines.push(c);size-=2}while(size>16&&(lines.length>4||lines.some(l=>g.measureText(l).width>max)));
+    lines.forEach((l,k)=>g.fillText(l,0,16+k*(size+5)));g.restore();
+  }
+  g.restore();g.beginPath();g.moveTo(cx-34,6);g.lineTo(cx+34,6);g.lineTo(cx,84);g.closePath();g.fillStyle='#fff';g.fill();g.strokeStyle='#0A0E24';g.lineWidth=6;g.stroke();
+}
+function spin(s){
+  if(!s.labels?.length)return;cancelAnimationFrame(raf);clearTimeout(hide);
+  let labels=s.labels.map(String),target=s.target;if(labels.length<=7)labels=[...labels,...labels];
+  const end=-(target*2*Math.PI/labels.length)-2*Math.PI*6,t0=performance.now(),D=5200;
+  $('#result').classList.remove('on');$('#wheel').classList.add('on');$('#panel').style.display='none';
+  const step=now=>{const p=Math.min(1,(now-t0)/D);draw(labels,end*(1-(1-p)**4),p<1?null:target);
+    if(p<1){raf=requestAnimationFrame(step);return}
+    $('#result span').textContent=labels[target];$('#result').classList.add('on');
+    hide=setTimeout(()=>{$('#wheel').classList.remove('on');$('#panel').style.display='flex'},6000)};
+  raf=requestAnimationFrame(step);
+}
+
+const say=m=>{const c=el('div','card');c.id='msg';c.append(m);$('#panel').replaceChildren(c);$('#app').classList.add('on')};
+tagline();
+const code=decodeURIComponent(location.hash.slice(1));
+if(code.startsWith('demo')){
+  $('#app').classList.add('on');
+  const base={words:{},spin:null,hunt:null,night:{round:3,up:'Sam',game:null,last:{who:'Alex',n:'Sweet Bonanza',x:84,bonus:true},board:[{name:'Alex',color:'#00D4FF',x:84},{name:'Sam',color:'#FF7AC6',x:41.5},{name:'Jo',color:'#FFC83D',x:.4}]}};
+  if(code==='demo-hunt'){base.hunt={total:6,opened:2,avg:71.3,best:112,next:'Fruit Party',items:[['Big Bass Bonanza',30.5],['Gates of Olympus',112],['Fruit Party',null],['Starburst',null],['Book of Dead',null],['Reactoonz',null]].map(([n,x])=>({n,x,who:''}))}}
+  if(code==='demo-hunt')base.hunt.arena={kind:'boss',name:'The Tease Kraken',emoji:'🦑',hp:86,max:228};
+  if(code==='demo-chat'){base.chat={kind:'stitch',who:'Sam',open:true,closesAt:null,result:null,options:[{l:'Gates of Olympus',n:41},{l:'Fishin Frenzy',n:12},{l:'San Quentin xWays',n:63}]};base.callers=[{name:'reelfan88',points:9},{name:'tea_and_toast',points:7}]}
+  render(base);if(code==='demo')setTimeout(()=>render({...base,spin:{id:'1',who:'Sam',labels:['Starburst','Book of Dead','Gates of Olympus','Big Bass Bonanza','Reactoonz','Fruit Party'],target:2,at:Date.now()}}),800);
+}else if(!/^[A-Z0-9]{6}$/.test(code))say('Open the Bonus Night app, go to More, then Streamer screen, and use the link it gives you.');
+else{
+  const V='https://www.gstatic.com/firebasejs/13.0.0/';
+  const [{initializeApp},{getAuth,signInAnonymously},{getFirestore,doc,onSnapshot}]=await Promise.all(['app','auth','firestore'].map(m=>import(V+`firebase-${m}.js`)));
+  const app=initializeApp({apiKey:'AIzaSyCvLnumymSKYwMsKkKCSPbv96nyWiR1V_M',authDomain:'bonus-night.firebaseapp.com',projectId:'bonus-night',appId:'1:583576942993:web:d5d4a4c38cfcf0eac0c230'});
+  const watch=async()=>{try{await signInAnonymously(getAuth(app));onSnapshot(doc(getFirestore(app),'rooms',code),d=>{
+    if(!d.exists()){if(!d.metadata.fromCache)$('#app').classList.remove('on');return}
+    const s=d.data().stream;if(s){$('#app').classList.add('on');render(s)}},()=>setTimeout(watch,5000))}catch{setTimeout(watch,5000)}};
+  watch();
+}
+</script>
+</body>
+</html>
